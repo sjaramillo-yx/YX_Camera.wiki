@@ -1,0 +1,3 @@
+Camera status and recording details are stored in a DynamoDB table. Data is denormalized for optimized access speed, meaning everything about a camera is stored as [Item Collection](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItemCollections.html).
+
+When a camera boots and connects to AWS, a "hello" message is published to the `yx/cameras/hello` MQTT topic, containing information about the camera firmware, SD card capacity and sensor capabilities (amongst other details), which in turn is parsed by an IoT rule and inserted into the corresponding DynamoDB table.
