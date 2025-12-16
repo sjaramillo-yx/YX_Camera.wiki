@@ -1,5 +1,6 @@
 Camera status and recording details are stored in a DynamoDB table. Data is denormalized for optimized access speed, meaning everything about a camera is stored as [Item Collection](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItemCollections.html).
 
+# Camera boot information
 When a camera boots and connects to AWS, a "hello" message is published to the `yx/cameras/hello` MQTT topic, containing information about the camera firmware, SD card capacity and sensor capabilities (amongst other details), which in turn is parsed by IoT rules and inserted into the corresponding DynamoDB table.
 
 The three rules that implement this are
@@ -41,7 +42,6 @@ SELECT
   timestamp() AS updatedAt,
   sdCardInfo.present AS present,
 
--- Only populate size info if the SD card is present --
   CASE sdCardInfo.present
     WHEN true THEN sdCardInfo.sizeMB
   END AS sizeMB,
@@ -75,7 +75,6 @@ SELECT
   timestamp() AS lastSeen,
   @timeDiff AS driftSec,
 
--- Check if deviceTime was received and compare it with server time --
   CASE isUndefined(deviceTime)
     WHEN true THEN false
     ELSE (CASE @timeDiff > 30 WHEN true THEN false ELSE true END)
@@ -84,3 +83,15 @@ SELECT
 FROM 'yx/cameras/hello'
 WHERE thingName = clientid()
 ```
+
+# Recordings
+Recordings are stored as items belonging to the camera item collection. Depending on the recording status (`STARTED|DONE|FAILED`) attributes are populated as the camera publishes to the recording topic (`yx/recordings/<thingName>/<transactionId>/status`):
+| PK                    | SK           | status  | transactionId | updatedAt     |
+|-----------------------|--------------|---------|---------------|---------------|
+| Camera#Example_e23f7c | Rec#asf33rf0 | STARTED | asf33rf0      | 1765906222660 |
+
+| PK                    | SK           | status | filename     | filesize | duration | transactionId | updatedAt     |
+|-----------------------|--------------|--------|--------------|----------|----------|---------------|---------------|
+| Camera#Example_e23f7c | Rec#asf33rf0 | DONE   | asf33rf0.bin | 5895703  | 312      | asf33rf0      | 1765906222660 |
+
+When 
