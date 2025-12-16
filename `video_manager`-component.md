@@ -1,1 +1,1 @@
-The `video_manager` drives the sensor->CSI->ISP->H264->SD pipeline to produce H.264 encoded video.
+The `video_manager` drives the `sensor->CSI->ISP->H264->SD` pipeline to produce H.264 encoded video.
