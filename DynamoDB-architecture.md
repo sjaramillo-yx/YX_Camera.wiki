@@ -2,6 +2,11 @@ Camera status and recording details are stored in a DynamoDB table. Data is deno
 
 When a camera boots and connects to AWS, a "hello" message is published to the `yx/cameras/hello` MQTT topic, containing information about the camera firmware, SD card capacity and sensor capabilities (amongst other details), which in turn is parsed by IoT rules and inserted into the corresponding DynamoDB table.
 
+The three rules that implement this are
+* [Info rule](#info-rule)
+* [Storage rule](#storage-rule)
+* [Status rule](#status-rule)
+
 ### Info rule
 This rule extracts general information about the camera and inserts it under the sorting key "info" for the camera:
 | PK                    | SK     | firmwareVersion | sensor | updatedAt     |
