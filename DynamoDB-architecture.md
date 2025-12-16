@@ -7,7 +7,8 @@ This rule extracts general information about the camera and inserts it under the
 | PK                    | SK     | firmwareVersion | sensor | updatedAt     |
 |-----------------------|--------|-----------------|--------|---------------|
 | Camera#Example_e23f7c | Status | CA1.020         | OV5647 | 1765897733066 |
-The corresponding SQL statement is
+
+The corresponding SQL statement is:
 ```SQL
 SELECT
     concat('Camera#', cast(thingName as String)) AS PK, 
@@ -19,4 +20,31 @@ FROM
     'yx/cameras/hello' 
 WHERE
     thingName = clientid() 
+```
+### Storage rule
+This rule extracts information about the SD storage of the camera and inserts it under the sorting key "storage":
+| PK                    | SK      | present | freeMB | sizeMB | updatedAt     |
+|-----------------------|---------|---------|--------|--------|---------------|
+| Camera#Example_e23f7c | Storage | true    | 13189  | 15191  | 1765897733066 |
+| Camera#Example_k99m0x | Storage | false   |        |        | 1765898546900 |
+
+The SQL statement for this rule is:
+```SQL
+SELECT
+  concat('Camera#', cast(thingName as String)) AS PK,
+  'storage' AS SK,
+  timestamp() AS updatedAt,
+  sdCardInfo.present AS present,
+
+-- Only populate size info if the SD card is present --
+  CASE sdCardInfo.present
+    WHEN true THEN sdCardInfo.sizeMB
+  END AS sizeMB,
+
+  CASE sdCardInfo.present
+    WHEN true THEN sdCardInfo.freeMB
+  END AS freeMB
+  
+FROM 'yx/cameras/hello'
+WHERE thingName = clientid()
 ```
