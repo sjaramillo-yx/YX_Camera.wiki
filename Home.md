@@ -1,5 +1,6 @@
 Welcome to the YX_Camera wiki!
 
+## Code structure
 This project is heavily modularized in [ESP-IDF components](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/build-system.html#concepts), each meant to be as self-contained as possible in order to prevent internal dependencies and delivering a simpler debugging experience.
 
 The components for this projects are:
