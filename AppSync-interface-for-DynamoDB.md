@@ -9,6 +9,9 @@ type CameraStatus {
 	lastSeen: AWSTimestamp
 	driftSec: Int
 	sntpSynchronized: Boolean
+	sdPresent: Boolean
+	sdSizeMB: Int
+	sdFreeMB: Int
 }
 
 type CameraStatusConnection {
@@ -18,7 +21,7 @@ type CameraStatusConnection {
 
 type Query {
 	# Returns cameras ordered by most-recent lastSeen first (via GSI sort key + descending query)
-	listCameraStatuses(limit: Int = 50, nextToken: String): CameraStatusConnection!
+	listCameraStatuses(limit: Int, nextToken: String): CameraStatusConnection!
 }
 ```
 And the `listCameraStatuses` resolver is
@@ -46,6 +49,8 @@ export function request(ctx) {
 
 export function response(ctx) {
   const { items = [], nextToken = null } = ctx.result ?? {};
+  
+  const nowMs = util.time.nowEpochMilliSeconds();
 
   const mapped = items.map((it) => {
     // Check if source includes thingName
@@ -59,14 +64,19 @@ export function response(ctx) {
     if (!thingName && typeof it.PK === "string" && it.PK.startsWith("Camera#")) {
       thingName = it.PK.slice("Camera#".length);
     }
+    const online = it.lastSeen != null ? (nowMs - it.lastSeen) <= 30_000 : false;
+    const sntpSynchronized = it.driftSec < 31;
 
     return {
-      thingName,                     // must be non-null for ID!
-      online: it.online ?? false,    // avoid null for Boolean!
+      thingName,                    // must be non-null for ID!
+      online,
       recording: it.recording ?? false,
       lastSeen: it.lastSeen,
       driftSec: it.driftSec,
-      sntpSynchronized: it.sntpSynchronized,
+      sntpSynchronized,
+      sdPresent: it.sdPresent,
+      sdSizeMB: it.sdSizeMB,
+      sdFreeMB: it.sdFreeMB
     };
   });
 
