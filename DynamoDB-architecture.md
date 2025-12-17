@@ -71,7 +71,6 @@ SELECT
   concat('Camera#', thingName) AS PK,
   'status' AS SK,
 
-  true AS online,
   false AS recording,
   
   @nowMs AS lastSeen,
