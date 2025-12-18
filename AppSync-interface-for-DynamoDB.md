@@ -56,7 +56,8 @@ type Query {
 	listRecordings(limit: Int, nextToken: String): RecordingsList!
 }
 ```
-The `listCameraStatuses` resolver is
+# Resolvers
+## The `listCameraStatuses` resolver
 ```js
 import { util } from "@aws-appsync/utils";
 
@@ -115,7 +116,8 @@ export function response(ctx) {
   return { items: mapped, nextToken };
 }
 ```
-The `getCamera` resolver is
+## The `getCamera` resolver
+This resolver is a [Pipeline Resolver](https://docs.aws.amazon.com/appsync/latest/devguide/pipeline-resolvers.html)
 ```js
 /**
  * Starts the resolver execution
@@ -180,7 +182,48 @@ export function response(ctx) {
   };
 }
 ```
-And the `listRecordings` resolver is
+This pipeline calls the functions `getCameraStatus`:
+```js
+import { util } from "@aws-appsync/utils";
+
+export function request(ctx) {
+  const thingName = ctx.stash.thingName;
+  return {
+    operation: "GetItem",
+    key: util.dynamodb.toMapValues({
+      PK: `Camera#${thingName}`,
+      SK: "status",
+    }),
+  };
+}
+
+export function response(ctx) {
+  ctx.stash.statusItem = ctx.result ?? null;
+  return ctx.result;
+}
+```
+and `getCameraInfo`:
+```js
+import { util } from "@aws-appsync/utils";
+
+export function request(ctx) {
+  const thingName = ctx.stash.thingName;
+  return {
+    operation: "GetItem",
+    key: util.dynamodb.toMapValues({
+      PK: `Camera#${thingName}`,
+      SK: "info",
+    }),
+  };
+}
+
+export function response(ctx) {
+  ctx.stash.infoItem = ctx.result ?? null;
+  return ctx.result;
+}
+```
+
+##The `listRecordings` resolver is
 ```js
 import { util } from "@aws-appsync/utils";
 
