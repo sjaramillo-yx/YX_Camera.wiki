@@ -2,8 +2,9 @@ In order to expose the DynamoDB table to other apps, this project uses AWS AppSy
 ## Schema
 The schema for this API is
 ```graphql
-type CameraStatus {
+type Camera {
 	thingName: ID!
+	# status
 	online: Boolean!
 	recording: Boolean!
 	lastSeen: AWSTimestamp
@@ -12,19 +13,50 @@ type CameraStatus {
 	sdPresent: Boolean
 	sdSizeMB: Int
 	sdFreeMB: Int
+	# info
+	firmwareVersion: String
+	sensorModel: String
 }
 
-type CameraStatusConnection {
-	items: [CameraStatus!]!
+type CameraListPage {
+	items: [Camera!]!
+	nextToken: String
+}
+
+type Recording {
+	transactionId: ID!
+	status: String!
+	hres: Int
+	vres: Int
+	targetFPS: Int
+	targetBitrate: Int
+	currentFPS: Int
+	currentBitrate: Int
+	lengthSeconds: Int
+	filename: String
+	filesize: Int
+	updatedAt: AWSTimestamp
+	errorCode: String
+	errorMessage: String
+	failedModule: String
+	errorTimestamp: AWSTimestamp
+}
+
+type RecordingsList {
+	items: [Recording!]!
 	nextToken: String
 }
 
 type Query {
 	# Returns cameras ordered by most-recent lastSeen first (via GSI sort key + descending query)
-	listCameraStatuses(limit: Int, nextToken: String): CameraStatusConnection!
+	listCameraStatuses(limit: Int, nextToken: String): CameraListPage!
+	# Get details about a particular camera
+	getCamera(thingName: ID!): Camera
+	# Returns recordings ordered by most-recently updated first
+	listRecordings(limit: Int, nextToken: String): RecordingsList!
 }
 ```
-And the `listCameraStatuses` resolver is
+The `listCameraStatuses` resolver is
 ```js
 import { util } from "@aws-appsync/utils";
 
@@ -79,6 +111,126 @@ export function response(ctx) {
       sdFreeMB: it.sdFreeMB
     };
   });
+
+  return { items: mapped, nextToken };
+}
+```
+The `getCamera` resolver is
+```js
+/**
+ * Starts the resolver execution
+ * @param {import('@aws-appsync/utils').Context} ctx the context
+ * @returns {*} the return value sent to the first AppSync function
+ */
+export function request(ctx) {
+  ctx.stash.thingName = ctx.args.thingName;
+  return {};
+}
+
+
+/**
+ * Returns the resolver result
+ * @param {import('@aws-appsync/utils').Context} ctx the context
+ * @returns {*} the return value of the last AppSync function response handler
+ */
+export function response(ctx) {
+  const nowMs = util.time.nowEpochMilliSeconds();
+  const argThingName = ctx.stash.thingName;
+
+  const status = ctx.stash.statusItem || null;
+  const info = ctx.stash.infoItem || null;
+
+  // If neither exists, return null
+  if (!status && !info) return null;
+
+  // Merge with status having precedence over info
+  const merged = { ...(info ?? {}), ...(status ?? {}) };
+  
+  // Derive thingName from PK if needed
+  let derivedThingName = merged.thingName;
+
+  if (!derivedThingName) {
+    const pk = merged.PK || status?.PK || info?.PK;
+    if (typeof pk === "string" && pk.startsWith("Camera#")) {
+      derivedThingName = pk.slice("Camera#".length);
+    }
+  }
+
+  const thingName = derivedThingName ?? argThingName;
+  const online = merged.lastSeen != null ? (nowMs - merged.lastSeen) <= 30_000 : false;
+  const sntpSynchronized = merged.driftSec < 31;
+
+  return {
+    thingName,
+
+    // status fields
+    online,
+    recording: merged.recording ?? false,
+    lastSeen: merged.lastSeen,
+    driftSec: merged.driftSec,
+    sntpSynchronized,
+
+    sdPresent: merged.sdPresent,
+    sdSizeMB: merged.sdSizeMB,
+    sdFreeMB: merged.sdFreeMB,
+
+    // info fields
+    firmwareVersion: merged.firmwareVersion,
+    sensorModel: merged.sensorModel,
+  };
+}
+```
+And the `listRecordings` resolver is
+```js
+import { util } from "@aws-appsync/utils";
+
+export function request(ctx) {
+  const args = ctx.args ?? ctx.arguments ?? {};
+  const limit = args.limit ?? 50;
+  const nextToken = args.nextToken;
+
+  return {
+    operation: "Query",
+    index: "all-recordings",
+    query: {
+      expression: "#pk = :pk",
+      expressionNames: { "#pk": "GSI1PK" },
+      expressionValues: util.dynamodb.toMapValues({ ":pk": "Recs#ALL" }),
+    },
+    limit,
+    nextToken,
+    scanIndexForward: false, // newest first
+  };
+}
+
+export function response(ctx) {
+  const { items = [], nextToken = null } = ctx.result ?? {};
+
+  const mapped = items.map((it) => ({
+    transactionId: it.transactionId,
+    status: it.status ?? "UNKNOWN",
+
+    hres: it.hres,
+    vres: it.vres,
+    
+    targetFPS: it.targetFps,
+    targetBitrate: it.targetBitrate,
+
+    currentFPS: it.currentFPS,
+    currentBitrate: it.currentBitrate,
+
+    lengthSeconds: it.lengthSeconds ?? it.duration ?? it.recordedSeconds ?? it.lengthSec,
+
+    filename: it.filename,
+    filesize: it.filesize,
+
+    updatedAt: it.updatedAt,
+
+    errorCode: it.errorCode,
+    errorMessage: it.errorMessage,
+    failedModule: it.failedModule,
+    errorTimestamp: it.errorTimestamp,
+  }));
 
   return { items: mapped, nextToken };
 }
