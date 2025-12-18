@@ -223,7 +223,7 @@ export function response(ctx) {
 }
 ```
 
-## The `listRecordings` resolver is
+## The `listRecordings` resolver
 ```js
 import { util } from "@aws-appsync/utils";
 
