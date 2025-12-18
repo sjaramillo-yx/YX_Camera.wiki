@@ -67,29 +67,68 @@ FROM 'yx/cameras/hello'
 WHERE thingName = clientid()
 ```
 
+# Camera status heartbeats
+Cameras will publish a status message once every few seconds in `yx/cameras/status` to signal that they're still online. This messages will update the `status` item of the corresponding camera Item Group using the following SQL:
+```SQL
+SET 
+    @serverTimeSec = floor(timestamp() / 1000),
+    @timeDiff = abs(@serverTimeSec - deviceTime),
+    @nowMs = timestamp(),
+    @pad = concat('0000000000000', cast(@nowMs as String)),
+    @lastSeenSortable = substring(@pad, length(@pad) - 13)
+
+SELECT 
+    concat('Camera#', cast(thingName as String)) AS PK, 
+    'status' AS SK, 
+    isRecording as recording, 
+    @nowMs AS lastSeen,
+    @timeDiff AS driftSec,
+  
+    sdCardInfo.present AS sdPresent,
+  
+    CASE sdCardInfo.present
+        WHEN true THEN sdCardInfo.sizeMB
+    END AS sdSizeMB,
+
+    CASE sdCardInfo.present
+        WHEN true THEN sdCardInfo.freeMB
+    END AS sdFreeMB
+  
+    'Cameras#ALL' as GSI3PK,
+    concat(@lastSeenSortable , '#', thingName) as GSI3SK
+
+FROM 'yx/cameras/status' 
+WHERE thingName = clientid() 
+```
+
 # Recordings
 Recordings are stored as items belonging to the camera item collection. Depending on the recording status (`STARTED|DONE|FAILED`) attributes are populated as the camera publishes to the recording topic (`yx/recordings/<thingName>/<transactionId>/status`):
-| PK                    | SK           | status  | transactionId | updatedAt     |
-|-----------------------|--------------|---------|---------------|---------------|
-| Camera#Example_e23f7c | Rec#asf33rf0 | STARTED | asf33rf0      | 1765906222660 |
+| PK                    | SK           | status  | targetBitrate | targetFps | transactionId | updatedAt     |
+|-----------------------|--------------|---------|---------------|-----------|---------------|---------------|
+| Camera#Example_e23f7c | Rec#asf33rf0 | STARTED | 20000         | 45        | asf33rf0      | 1766085004271 |
 
-| PK                    | SK           | status | filename     | filesize | duration | transactionId | updatedAt     |
-|-----------------------|--------------|--------|--------------|----------|----------|---------------|---------------|
-| Camera#Example_e23f7c | Rec#asf33rf0 | DONE   | asf33rf0.bin | 5895703  | 312      | asf33rf0      | 1765906227258 |
+| PK                    | SK           | currentBitrate | currentFPS | lengthSec | status  | targetBitrate | targetFps | transactionId | updatedAt     |
+|-----------------------|--------------|----------------|------------|-----------|---------|---------------|-----------|---------------|---------------|
+| Camera#Example_e23f7c | Rec#asf33rf0 | 1895696        | 44         | 6         | ONGOING | 20000         | 45        | asf33rf0      | 1766084819146 |
+
+| PK                    | SK           | filename     | filesize | lengthSec | status | transactionId | updatedAt     |
+|-----------------------|--------------|--------------|----------|-----------|--------|---------------|---------------|
+| Camera#Example_e23f7c | Rec#asf33rf0 | asf33rf0.bin | 69830440 | 452       | DONE   | asf33rf0      | 1766080525778 |
 
 | PK                    | SK           | status | errorCode   | errorMessage | failedModule  | timestamp  | transactionId | updatedAt     |
 |-----------------------|--------------|--------|-------------|--------------|---------------|------------|---------------|---------------|
 | Camera#Example_e23f7c | Rec#asf33rf0 | ERROR  | ESP_ERR_... | Failed to... | Video Manager | 1765911810 | asf33rf0      | 1765911810202 |
 
-The corresponding SQL for this rule is:
+This is controlled by two different rules. The first one populates the recording fields when `status` is `STARTED|DONE|ERROR` and the SQL for it is:
 ```SQL
 SET
   @nowMs        = timestamp(),
   @day          = floor(@nowMs / 1000 / 86400),
   @thing        = topic(3),
   @transaction  = topic(4),
-  @isOn         = (status = 'STARTED'),
-  @isDone         = (status = 'DONE'),
+  @isStart      = (status = 'STARTED'),
+  @isDone       = (status = 'DONE'),
+  @isFail       = (status = 'ERROR'),
   @pk           = concat('Camera#', @thing)
 
 SELECT
@@ -100,25 +139,130 @@ SELECT
   status  AS status,
   @nowMs AS updatedAt,
 
-  concat('AllRecs#', cast(@day as String)) AS GSI1PK,
+  'Recs#ALL' AS GSI1PK,
   concat(cast(@nowMs as String), '#', @pk, '#', @transaction) AS GSI1SK,
 
-  CASE @isOn
-    WHEN true THEN 'Ongoing#ALL'
-  END AS GSI2PK,
-
-  CASE @isOn
-    WHEN true THEN concat(cast(@nowMs as String), '#', @pk, '#', @transaction)
-  END AS GSI2SK
+  CASE @isStart WHEN true THEN targetBitrate END AS targetBitrate,
+  CASE @isStart WHEN true THEN targetFps     END AS targetFps,
   
   CASE @isDone WHEN true THEN filename        END AS filename,
   CASE @isDone WHEN true THEN filesize        END AS filesize,
-  CASE @isDone WHEN true THEN recordedSeconds END AS duration,
+  CASE @isDone WHEN true THEN recordedSeconds END AS lengthSec,
+  
+  CASE @isFail WHEN true THEN errorCode END AS errorCode,
+  CASE @isFail WHEN true THEN errorMessage END AS errorMessage,
+  CASE @isFail WHEN true THEN errorOrigin END AS failedModule,
+  CASE @isFail WHEN true THEN timestamp END AS timestamp
 
 FROM 'yx/recordings/+/+/status'
 WHERE
-    @thing = clientid()
+    @thing = clientid() AND status <> 'ONGOING'
 ```
+The second one populates the recording fields when `status == ONGOING` and the SQL is:
+```SQL
+SET
+  @nowMs        = timestamp(),
+  @day          = floor(@nowMs / 1000 / 86400),
+  @thing        = topic(3),
+  @transaction  = topic(4),
+  @pk           = concat('Camera#', @thing)
+
+SELECT
+  @pk AS PK,
+  concat('Rec#', @transaction) AS SK,
+
+  @transaction   AS transactionId,
+  status  AS status,
+  @nowMs AS updatedAt,
+
+  'Recs#ALL' AS GSI1PK,
+  concat(cast(@nowMs as String), '#', @pk, '#', @transaction) AS GSI1SK,
+
+  'Ongoing#ALL' AS GSI2PK,
+  concat(cast(@nowMs as String), '#', @pk, '#', @transaction) AS GSI2SK,
+  
+  fps             AS currentFPS,
+  bitrate         AS currentBitrate,
+  recordedSeconds AS lengthSec,
+ 
+FROM 'yx/recordings/+/+/status'
+WHERE
+    @thing = clientid() AND status = 'ONGOING' 
+```
+This rule executes a lambda function to only update the needed fields while leaving everything else as is:
+```python
+import os, boto3
+
+ddb = boto3.client("dynamodb")
+TABLE = os.environ["TABLE_NAME"]
+
+def _n(x):
+    return {"N": str(x)}
+
+def _s(x):
+    return {"S": str(x)}
+
+def lambda_handler(event, context):
+    pk = event["PK"]
+    sk = event["SK"]
+
+    status = event.get("status")
+    updated_at = event.get("updatedAt")
+    transactionId = event.get("transactionId")
+
+    # Build dynamic UpdateExpression
+    set_parts = []
+    names = {"#st": "status"}
+    values = {}
+
+    def set_attr(name, value_av):
+        placeholder = f":{name}"
+        set_parts.append(f"{name} = {placeholder}")
+        values[placeholder] = value_av
+
+    # Always set these
+    if status is not None:
+        set_parts.append("#st = :st")
+        values[":st"] = _s(status)
+    if updated_at is not None:
+        set_attr("updatedAt", _n(updated_at))
+    if transactionId is not None:
+        set_attr("transactionId", _s(transactionId))
+
+    # Always keep GSI1 current
+    if event.get("GSI1PK") is not None: set_attr("GSI1PK", _s(event["GSI1PK"]))
+    if event.get("GSI1SK") is not None: set_attr("GSI1SK", _s(event["GSI1SK"]))
+
+    # Ongoing sparse index membership:
+    if event.get("GSI2PK") is not None and event.get("GSI2SK") is not None:
+        set_attr("GSI2PK", _s(event["GSI2PK"]))
+        set_attr("GSI2SK", _s(event["GSI2SK"]))
+    else:
+        remove_parts += ["GSI2PK", "GSI2SK"]
+
+    # ONGOING fields
+    if event.get("currentFPS") is not None:
+        set_attr("currentFPS", _n(event["currentFPS"]))
+    if event.get("currentBitrate") is not None:
+        set_attr("currentBitrate", _n(event["currentBitrate"]))
+    if event.get("lengthSec") is not None:
+        set_attr("lengthSec", _n(event["lengthSec"]))
+
+    update_expr = []
+    if set_parts:
+        update_expr.append("SET " + ", ".join(set_parts))
+
+    ddb.update_item(
+        TableName=TABLE,
+        Key={"PK": _s(pk), "SK": _s(sk)},
+        UpdateExpression=" ".join(update_expr),
+        ExpressionAttributeNames=names,
+        ExpressionAttributeValues=values,
+    )
+
+    return {"ok": True}
+```
+
 ## GSIs
 To ensure great performance when querying the database, two [GSIs](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html) have been defined: [`all-recordings`](#all-recordings) and [`ongoing-recordings`](#ongoing-recordings), allowing for easier front-end queries and reduced read costs.
 ### `all-recordings`
