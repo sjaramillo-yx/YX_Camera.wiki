@@ -1,19 +1,19 @@
 This project is orchestrated using AWS IoT Core for MQTT messaging between AWS services and the cameras. The topics are organized as follows:
 
 **Global topics:**
-* `yx/cameras/hello`: Cameras publish useful information about them on boot.
-* `yx/cameras/status`: Cameras publish their status once every few seconds.
+* `<StackName>/<Environment>/cameras/hello`: Cameras publish useful information about them on boot.
+* `<StackName>/<Environment>/cameras/status`: Cameras publish their status once every few seconds.
 
 **Per-camera topics:**
-* `yx/recordings/<thingName>/start`: Publish a recording configuration message here to begin recording.
-* `yx/recordings/<thingName>/<transactionId>/status`: Per-transaction topic, the camera publishes the recording status once every few seconds.
-* `yx/recordings/<thingName>/<transactionId>/commands`: Per-transaction topic, publish commands here to control the recording process.
+* `<StackName>/<Environment>/recordings/<thingName>/start`: Publish a recording configuration message here to begin recording.
+* `<StackName>/<Environment>/recordings/<thingName>/<transactionId>/status`: Per-transaction topic, the camera publishes the recording status once every few seconds.
+* `<StackName>/<Environment>/recordings/<thingName>/<transactionId>/commands`: Per-transaction topic, publish commands here to control the recording process.
 
 ### "Hello" topic
 Once the camera boots and connects to IoT Core, it will publish a message containing information about the device:
 ```JSON
 {
-   "thingName":"Test_e23f7c",
+   "thingName":"VueltaCam_e23f7c",
    "deviceTime":1765897733,
    "sdCardInfo":{
       "present":true,
