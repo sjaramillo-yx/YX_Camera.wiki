@@ -15,5 +15,5 @@ As a rule of the thumb (and not a strict standard), `*_manager` components will 
 ## Cloud Architecture
 All web infrastructure for this project is hosted in AWS:
 <img alt="YX - Arquitectura(2)" src="https://github.com/user-attachments/assets/7b3d19e8-3239-49e6-979e-b09d995b5ff8" />
-For deployment instructions check out the [[Deploying with CloudFormation|CloudFormation-deploy]] page.
+For deployment instructions check out the [[CloudFormation deploy|CloudFormation-deploy]] page.
 
