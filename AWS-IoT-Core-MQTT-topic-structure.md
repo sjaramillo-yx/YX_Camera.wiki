@@ -48,3 +48,20 @@ Once the camera boots and connects to IoT Core, it will publish a message contai
 }
 ```
 This message is parsed by [[an IoT Rule|DynamoDB-architecture#info-rule]] and inserted into the DynamoDB table.
+
+### "Status" topic
+Cameras will publish their current status in regular intervals. This will allow applications to query the DynamoDB table for up to date information about cameras, including if they're online, recording or uploading a video to S3. The message published to the topic looks like:
+```JSON
+{
+  "thingName": "VueltaCamYX_dev_e1fc9c",
+  "deviceTime": 1767989588,
+  "sdCardInfo": {
+    "present": true,
+    "sizeMB": 15191,
+    "freeMB": 10739
+  },
+  "isRecording": false,
+  "isUploading": true
+}
+```
+This message is parsed by [[an IoT Rule|DynamoDB-architecture#status-rule]] and inserted into the DynamoDB table.
