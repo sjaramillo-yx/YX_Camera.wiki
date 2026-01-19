@@ -170,7 +170,7 @@ FROM '${ParentStackName}/${Environment}/recordings/+/+/status'
 WHERE
   @thing = clientid()
 ```
-The lambda is inside the file [Link Text](../../blob/master/aws_scripts/cloudformation/nested/lambda/UpdateOngoingRecording/src/lambda_function.py)
+The lambda code is inside the [UpdateOngoingRecording directory](../../blob/master/aws_scripts/cloudformation/nested/lambda/UpdateOngoingRecording/src/lambda_function.py)
 
 ## GSIs
 To ensure great performance when querying the database, two [GSIs](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html) have been defined: [`all-recordings`](#all-recordings) and [`ongoing-recordings`](#ongoing-recordings), allowing for easier front-end queries and reduced read costs.
