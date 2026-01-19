@@ -8,6 +8,9 @@ This project is orchestrated using AWS IoT Core for MQTT messaging between AWS s
 * `<StackName>/<Environment>/recordings/<thingName>/start`: Publish a recording configuration message here to begin recording.
 * `<StackName>/<Environment>/recordings/<thingName>/<transactionId>/status`: Per-transaction topic, the camera publishes the recording status once every few seconds.
 * `<StackName>/<Environment>/recordings/<thingName>/<transactionId>/commands`: Per-transaction topic, publish commands here to control the recording process.
+* `<StackName>/<Environment>/uploads/<thingName>/start`: Publish a recording configuration message here to begin uploading a file.
+* `<StackName>/<Environment>/uploads/<thingName>/<uploadId>/status`: Per-transaction topic, the camera publishes the upload status once every few seconds.
+* `<StackName>/<Environment>/uploads/<thingName>/<uploadId>/commands`: Per-transaction topic, publish commands here to control the upload process.
 
 *Note: `<StackName>` and `<Environment>` are parameters from the [[CloudFormation deploy|CloudFormation-deploy]].* 
 
