@@ -8,7 +8,10 @@ The components for this projects are:
 * `MQTT_worker` ([[See more|The-MQTT_worker-component]])
 * `recording_events` ([[See more|The-recording_events-component]])
 * `SD_manager` ([[See more|The-SD_manager-component]])
-*  `video_manager` ([[See more|The-video_manager-component]])
+* `NVS_manager` ([[See more|The-NVS_manager-component]])
+* `video_manager` ([[See more|The-video_manager-component]])
+* `OTA_manager` ([[See more|The-OTA_manager-component]])
+* `OTA_events` ([[See more|The-OTA-events-component]])
 
 As a rule of the thumb (and not a strict standard), `*_manager` components will implement drivers and interfaces for other modules to interact with system resources, while `*_worker` components will respond to commands delivered by `*_events` components and generate their own events when needed. For example, `MQTT_worker` and `video_manager` communicate with each other by publishing events in the event loop defined by `recording_events`. You can find more details about each component in it's own page.
 
