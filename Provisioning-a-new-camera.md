@@ -39,7 +39,7 @@ Thanks to ESP-IDF's [NVS Partition Generator Utility](https://docs.espressif.com
 Calling the NVS Partition Generator Utility is done directly by CMake on build. For this, a `certificates.csv` file is included in the root folder of the ESP IDF project. For CMake to replace the placeholder paths in `certificates.csv`, the correct paths should be configured in `menuconfig->VueltaCam configuration->AWS IoT Certificates`. It's recommended to use absolute paths for this options.
 
 The full flow for a new camera is:
-1. Create the certificate in IoT Core.
+1. Create the certificate in IoT Core and attach the provisioning policy.
 2. Configure the certificate paths via `menuconfig`.
 3. Build using `idf.py build`.
 4. Flash the app using `idf.py flash`.
