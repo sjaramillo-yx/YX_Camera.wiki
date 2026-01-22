@@ -38,3 +38,6 @@ esp_err_t stopped = vman_stop_recording();
 ```
 
 # Recording flow
+Once the `video_manager` is initialized, a recording can be started using `vman_start_recording`. This function will:
+* Open a new file in the SD Card by using `sdman_open_file`.
+* Configure and open the hardware h264 encoder by calling the `esp_h264_enc_hw_new` of the [`esp_h264` library](https://components.espressif.com/components/espressif/esp_h264)
