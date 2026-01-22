@@ -37,3 +37,10 @@ Now this certificate can be used in the camera firmware to connect to AWS IoT Co
 Thanks to ESP-IDF's [NVS Partition Generator Utility](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/storage/nvs_flash.html#nvs-partition-generator-utility), the certificates can be written to an NVS partition using `idf.py certs-flash`. This partition is kept untouched by OTA updates and can be later modified if certificates change.
 
 Calling the NVS Partition Generator Utility is done directly by CMake on build. For this, a `certificates.csv` file is included in the root folder of the ESP IDF project. For CMake to replace the placeholder paths in `certificates.csv`, the correct paths should be configured in `menuconfig->VueltaCam configuration->AWS IoT Certificates`. It's recommended to use absolute paths for this options.
+
+The full flow for a new camera is:
+1.- Create the certificate in IoT Core.
+2.- Configure the certificate paths via `menuconfig`.
+3.- Build using `idf.py build`.
+4.- Flash the app using `idf.py flash`.
+5.- Flash the NVS certificates partition using `idf.py certs-flash`.
