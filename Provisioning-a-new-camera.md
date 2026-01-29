@@ -3,35 +3,30 @@ This page describes the full process of provisioning a new camera. For this, it'
 * Deployed the CloudFormation stack.
 
 ## Creating the IoT Core provisioning certificate
-Cameras are provisioned [by claim](https://docs.aws.amazon.com/iot/latest/developerguide/provision-wo-cert.html#claim-based), which means that all cameras initially share the exact same certificate that they can use to provision themselves in AWS. For this, the certificate must have the `<StackName>-provisioningPolicy-<Environment>`*.
+Cameras are provisioned [by claim](https://docs.aws.amazon.com/iot/latest/developerguide/provision-wo-cert.html#claim-based), which means that all cameras initially share the exact same certificate that they can use to provision themselves in AWS. For this, the certificate must have the `<StackName>-provisioningPolicy-<Environment>`* policy attached.
 
 *Note: `<StackName>` and `<Environment>` are parameters from the [[CloudFormation deploy|CloudFormation-deploy]].* 
 
-This certificate can be created in AWS CLI by using the `aws iot create-keys-and-certificate` command. To generate a new certificate and
-attach the corresponding policy, the following script can be used:
-```bash
-OUT="path/to/output/directory"
-mkdir -p "$OUT"
+This certificate can be created by running the `create_certs.sh` script inside the
+`aws_automations` folder. To run this script you must have the necessary permissions,
+so if you created the IAM resources using the `create.sh` script, you can assume the
+`yx-deployer-devtest|prod` role to run this script.
 
-CERT_ARN="$(
-  aws iot create-keys-and-certificate \
-    --set-as-active \
-    --certificate-pem-outfile "$OUT/device.cert.pem" \
-    --private-key-outfile     "$OUT/device.private.key" \
-    --public-key-outfile      "$OUT/device.public.key" \
-    --query 'certificateArn' \
-    --output text
-)"
+The `create_certs.sh` script will output all the necessary certificates and keys for
+the NVS certificates partitions. You will find them under the `.certs` folder in
+the directory where you ran the script.
 
-curl -o "${OUT}/AmazonRootCA1.pem" https://www.amazontrust.com/repository/AmazonRootCA1.pem
+## Configuring the endpoint and environment
+Running the `create_certs.sh` will also write an `iot_endpoint.txt` file under `.certs`.
+Inside you will find the IoT Core endpoint for the specified region. It's important
+that this endpoint is configured into the firmware by setting the `AWS_ENDPOINT`
+configuration in `menuconfig->VueltaCam configuration`.
 
-aws iot attach-policy \
-  --policy-name "${StackName}-provisioningPolicy-${Environment}" \
-  --target "$CERT_ARN"
-```
-It is recommended to use an output directory outside the git repository to prevent accidental commit of the private key.
-
-Now this certificate can be used in the camera firmware to connect to AWS IoT Core and create a device certificate specific to the new camera.
+In the same `menuconfig->VueltaCam configuration` menu, the environment must be set.
+Choose between `dev`, `test` and `prod` before builidng so the camera publishes to the
+correct MQTT topics. Note that the `Selected environment (derived)` option not always
+works as intended so be sure to double check it's value after modifying the 
+`Build environment` option.
 
 ## Including the certificate in the camera firmware
 Thanks to ESP-IDF's [NVS Partition Generator Utility](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/storage/nvs_flash.html#nvs-partition-generator-utility), the certificates can be written to an NVS partition using `idf.py certs-flash`. This partition is kept untouched by OTA updates and can be later modified if certificates change.
