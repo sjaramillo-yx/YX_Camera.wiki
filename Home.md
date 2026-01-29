@@ -1,4 +1,10 @@
 Welcome to the YX_Camera wiki!
+
+This project was developed by Simón Jaramillo Haddad 
+([sjaramillo5@uc.cl](mailto:sjaramillo5@uc.cl)) between August 2025 and January 2026 for
+YX Wireless S.A. Some features have not been fully implemented, so you can check the page
+for [[Future work|Future-work]] to plan future updates or fixes.
+
 # Repository structure
 This repository is divided into two projects:
  * `aws_scripts` for AWS deployment scripts.
