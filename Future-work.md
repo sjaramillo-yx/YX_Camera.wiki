@@ -57,3 +57,59 @@ During the provisioning step, the camera will download and store it's device cer
 to NVS. If for some reason this certificates should be forgotten, a `discard_provisioning`
 command could be useful. This command should erase the stored certificates in NVS and
 disconnect (or reboot) so the camera can start the provisioning flow again.
+
+# Logging to SD Card
+Right now the only way to access the logs is to capture them by monitoring the UART
+interface of the camera. Since the camera has an SD Card, it would be smart to route the
+console output to a file inside it. For this, a `logs/` directory already exists in the
+filesystem.
+
+Capturing console output is not trivial in ESP-IDF. Right now the only reliable way to do
+this is to short the `TX` and `RX` pins in the board and have a FreeRTOS task listen to
+the UART and write the received bytes to a file. Another option would be trying to capture 
+UART driver interrupts, but no documented way of doing this exists right now.
+
+To prevent filling the SD Card with log files, a circular buffer approach is suggested. This
+means mantaining a fixed amount of log files and filling them sequentially until all of them
+have been written. Once the last log file has been filled up to a predefined amount of bytes,
+the first file can be used as the next file, overwritting old logs. This logging system
+is the same as the one Wireshark uses for capture buffers ([more information here](https://www.wireshark.org/docs/wsug_html_chunked/ChCapCaptureFiles.html)).
+
+Logs should be uploaded to S3 on demand, so a specialized command or MQTT topic must be
+defined for this. The `s3_uploader` submodule inside the `MQTT_worker` component can be
+adapted to upload any type of file, reducing the amount of code that needs to be
+written for this feature.
+
+### Checklist for this feature
+- [ ] Decide on the console output capture strategy.
+- [ ] Write logs in a circular buffer manner.
+- [ ] Upload logs to S3.
+- [ ] Control logging level through MQTT messages.
+
+# Firmware update from SD Card
+If a camera no longer can be updated OTA, bringing it back to the factory and reflashing it
+can be way too time consuming and costly, so inserting an SD Card with the required
+binary image and signaling the camera to use that firmware to update itself could be
+a good solution. For this, the `SD_manager` component can be extended to send `ota_chunk_t`
+data structures just like the `jobs_manager` submodule of the `MQTT_worker` component to
+the `OTA_manager` component. That way, no modification of `OTA_manager` is needed.
+
+### Checklist for this feature
+- [ ] Extend `SD_manager` to read the firmware file and send `ota_chunk_t` data structures 
+to `OTA_manager`.
+- [ ] Define the signaling strategy to trigger firmware updates from SD Card (auto binary discovery or MQTT command).
+
+
+# UDP communication with other boards
+The original application for this project assumes the camera will be part of a smart vending
+machine equipped with scales to detect product selection. Recording the readings of the
+scales during a recording would allow to relate video with product selection and a better
+evaluation of anomalous events. For this, UDP multicast was proposed as
+a way of delivering scale readings to the camera without the need of the IP address of
+either the camera or the scale controller to be shared. This also allows for multiple
+cameras in the same vending machine to receive the same scale readings without interfering
+with each other.
+
+### Useful resources
+* [Official ESP-IDF UDP Multicast example](https://github.com/espressif/esp-idf/blob/master/examples/protocols/sockets/udp_multicast/README.md)
+* [A UDP Multicast example for Particle boards](https://community.particle.io/t/multicast-udp-tutorial/19900)
