@@ -1,280 +1,369 @@
 In order to expose the DynamoDB table to other apps, this project uses AWS AppSync.
-## Schema
-The schema for this API is
-```graphql
-type Camera {
-	thingName: ID!
-	# status
-	online: Boolean!
-	recording: Boolean!
-	lastSeen: AWSTimestamp
-	driftSec: Int
-	sntpSynchronized: Boolean
-	sdPresent: Boolean
-	sdSizeMB: Int
-	sdFreeMB: Int
-	# info
-	firmwareVersion: String
-	sensorModel: String
-}
+# CloudFormation template
 
-type CameraListPage {
-	items: [Camera!]!
-	nextToken: String
-}
+The AppSync API is created by a nested CloudFormation stack with these inputs:
 
-type Recording {
-	transactionId: ID!
-	status: String!
-	hres: Int
-	vres: Int
-	targetFPS: Int
-	targetBitrate: Int
-	currentFPS: Int
-	currentBitrate: Int
-	lengthSeconds: Int
-	filename: String
-	filesize: Int
-	updatedAt: AWSTimestamp
-	errorCode: String
-	errorMessage: String
-	failedModule: String
-	errorTimestamp: AWSTimestamp
-}
+- `Environment`: `dev`, `test`, or `prod`
+- `ParentStackName`
+- `DynamoTableName`
+- `DynamoTableArn`
+- `OtaAdminLambdaArn` (optional; invoked by the admin mutation `createOtaUpdate`)
+- `AuthType`: `AWS_IAM` (default) or `API_KEY`
 
-type RecordingsList {
-	items: [Recording!]!
-	nextToken: String
-}
+The API name is:
 
-type Query {
-	# Returns cameras ordered by most-recent lastSeen first (via GSI sort key + descending query)
-	listCameraStatuses(limit: Int, nextToken: String): CameraListPage!
-	# Get details about a particular camera
-	getCamera(thingName: ID!): Camera
-	# Returns recordings ordered by most-recently updated first
-	listRecordings(limit: Int, nextToken: String): RecordingsList!
-}
-```
+- `${ParentStackName}-camera-db-api-${Environment}`
+
+When `AuthType == API_KEY`, an AppSync API key resource is created.
+
+More information about CloudFormation deployment and nested stacks in
+[[CloudFormation deploy|CloudFormation-deploy]].
+
+# Schema
+
+This API defines one query root (`Query`) and one mutation root (`Mutation`).
+
+## Types
+
+### `Camera`
+Describes a camera in the database. The fields for this type are:
+- Identity
+  - `thingName: ID!`
+- Status
+  - `online: Boolean!`
+  - `recording: Boolean!`
+  - `uploading: Boolean!`
+  - `lastSeen: AWSTimestamp`
+  - `driftSec: Int`
+  - `sntpSynchronized: Boolean`
+  - `sdPresent: Boolean`
+  - `sdSizeMB: Int`
+  - `sdFreeMB: Int`
+- Info
+  - `firmwareVersion: String`
+  - `sensorModel: String`
+
+### `CameraListPage`
+Through this type you can query for a list of `Camera` type objects, paginated
+for better performance and lower costs. The cameras are sorted by the last time
+their information was updated.
+
+Paginated list container:
+
+- `items: [Camera!]!`
+- `nextToken: String`
+
+### `CameraInfo`
+This type includes only the "info" fields for a `Camera` object:
+- `thingName: ID!`
+- `firmwareVersion: String`
+- `sensorModel: String`
+- `updatedAt: AWSTimestamp`
+
+### `CameraInfoListPage`
+Through this type you can query for a list of `CameraInfo` type objects, paginated
+for better performance and lower costs.
+
+- `items: [CameraInfo!]!`
+- `nextToken: String`
+
+### `Recording`
+This type describes a video recording.
+
+- Identity
+  - `transactionId: ID!`
+  - `thingName: String!`
+- Status and metrics
+  - `status: String!`
+  - `hres: Int`
+  - `vres: Int`
+  - `targetFPS: Int`
+  - `targetBitrate: Int`
+  - `currentFPS: Int`
+  - `currentBitrate: Int`
+  - `lengthSeconds: Int`
+- File fields
+  - `filename: String`
+  - `filesize: Int`
+- Timing
+  - `updatedAt: AWSTimestamp`
+- Error fields
+  - `errorCode: String`
+  - `errorMessage: String`
+  - `failedModule: String`
+  - `errorTimestamp: AWSTimestamp`
+
+### `RecordingsList`
+A list of all the `Recording` type objects in the database, paginated for
+better performance.
+
+- `items: [Recording!]!`
+- `nextToken: String`
+
+### `Upload`
+This type describes video uploads:
+
+- Identity
+  - `thingName: ID!`
+  - `uploadId: ID!`
+  - `transactionId: ID!`
+- Status
+  - `status: String!`
+  - `partSize: Int`
+  - `totalParts: Int`
+  - `partsUploaded: Int!`
+  - `partsLeft: Int!`
+  - `nextPart: Int`
+- Timing
+  - `startedAt: AWSTimestamp`
+  - `updatedAt: AWSTimestamp`
+  - `completedAt: AWSTimestamp`
+- S3 linkage
+  - `s3UploadId: String`
+  - `s3Key: String`
+
+#### `UploadListPage`
+A list of `Upload` type objects, sorted by update time and paginated for better
+performance.
+
+- `items: [Upload!]!`
+- `nextToken: String`
+
+### OTA update types
+This types are used to create and register OTA Update jobs for the cameras.
+
+- `CreateOtaUpdateInput`
+  - `thingNames: [ID!]!`
+  - `cameraModel: String!`
+  - `firmwareVersion: String!`
+  - `waitForOtaCreate: Boolean`
+  - `waitSeconds: Int`
+  - `pollIntervalSeconds: Int`
+- `OtaS3ObjectRef`
+  - `bucket: String!`
+  - `key: String!`
+  - `version: String`
+- `CreateOtaUpdatePayload`
+  - `otaUpdateId: ID!`
+  - `reusedSigned: Boolean!`
+  - `unsigned: OtaS3ObjectRef!`
+  - `signed: OtaS3ObjectRef!`
+  - `targets: [ID!]!`
+  - `otaUpdateStatus: String!`
+  - `errorInfo: String`
+
+## Operations
+
+### `Query`
+This operations retrieve information from the database.
+
+- `getCamera(thingName: ID!): Camera`
+- `listCameraStatuses(limit: Int, nextToken: String): CameraListPage!`
+- `listCameraInfo(limit: Int, nextToken: String): CameraInfoListPage!`
+- `listRecordings(limit: Int, nextToken: String): RecordingsList!`
+- `listRecordingsByCamera(thingName: ID!, limit: Int, nextToken: String): RecordingsList!`
+- `getUpload(thingName: ID!, uploadId: ID!): Upload`
+- `listUploadsByCamera(thingName: ID!, limit: Int, nextToken: String): UploadListPage!`
+
+### `Mutation`
+This operations insert information to the database.
+
+- `createOtaUpdate(input: CreateOtaUpdateInput!): CreateOtaUpdatePayload!`
+
+# Data sources
+
+This stack creates two AppSync data sources:
+
+- DynamoDB: `camera_data_source` (table name passed via `DynamoTableName`)
+- Lambda: `ota_admin_lambda` (function ARN passed via `OtaAdminLambdaArn`)
+
+The DynamoDB service role allows `dynamodb:GetItem`, `dynamodb:Query`, and `dynamodb:Scan` on the table ARN and its indexes (`${DynamoTableArn}/index/*`).
+
 # Resolvers
-## The `listCameraStatuses` resolver
-```js
-import { util } from "@aws-appsync/utils";
 
-export function request(ctx) {
-  const args = ctx.args ?? ctx.arguments ?? {};
-  const limit = args.limit ?? 50;
-  const nextToken = args.nextToken;
+All resolvers use the AppSync JavaScript runtime (`APPSYNC_JS`, runtime version `1.0.0`) and `@aws-appsync/utils`.
 
-  return {
-    operation: "Query",
-    index: "all-cameras",
-    query: {
-      expression: "#pk = :pk",
-      expressionNames: { "#pk": "GSI3PK" },
-      expressionValues: util.dynamodb.toMapValues({ ":pk": "Cameras#ALL" }),
-    },
-    limit,
-    nextToken,
-    scanIndexForward: false, // newest first
-  };
-}
+## `listCameraStatuses`
 
-export function response(ctx) {
-  const { items = [], nextToken = null } = ctx.result ?? {};
-  
-  const nowMs = util.time.nowEpochMilliSeconds();
+Functional behavior:
 
-  const mapped = items.map((it) => {
-    // Check if source includes thingName
-    let thingName = it.thingName;
-    // If not, derive it from GSI3SK
-    if (!thingName && typeof it.GSI3SK === "string") {
-      const i = it.GSI3SK.indexOf("#");
-      if (i >= 0) thingName = it.GSI3SK.slice(i + 1);
-    }
-    // If GSI3K is not a string, obtain it from the table PK
-    if (!thingName && typeof it.PK === "string" && it.PK.startsWith("Camera#")) {
-      thingName = it.PK.slice("Camera#".length);
-    }
-    const online = it.lastSeen != null ? (nowMs - it.lastSeen) <= 30_000 : false;
-    const sntpSynchronized = it.driftSec < 31;
+- Runs a DynamoDB `Query` against the `cameras-by-last-seen` index.
+- Uses a fixed partition key value of `Cameras#ALL` (stored under attribute `camerasByLastSeenPk`).
+- Sort order is descending (`scanIndexForward: false`) so newest cameras (by lastSeen) appear first.
+- Pagination:
+  - Defaults `limit` to `50` when absent.
+  - Passes through `nextToken` from request to DynamoDB and returns it back to the client.
 
-    return {
-      thingName,                    // must be non-null for ID!
-      online,
-      recording: it.recording ?? false,
-      lastSeen: it.lastSeen,
-      driftSec: it.driftSec,
-      sntpSynchronized,
-      sdPresent: it.sdPresent,
-      sdSizeMB: it.sdSizeMB,
-      sdFreeMB: it.sdFreeMB
-    };
-  });
+Field derivation:
 
-  return { items: mapped, nextToken };
-}
-```
-## The `getCamera` resolver
-This resolver is a [Pipeline Resolver](https://docs.aws.amazon.com/appsync/latest/devguide/pipeline-resolvers.html)
-```js
-/**
- * Starts the resolver execution
- * @param {import('@aws-appsync/utils').Context} ctx the context
- * @returns {*} the return value sent to the first AppSync function
- */
-export function request(ctx) {
-  ctx.stash.thingName = ctx.args.thingName;
-  return {};
-}
+- Computes `online` as true when `nowMs - lastSeen <= 30_000`, otherwise false.
+- Computes `sntpSynchronized` as true when `driftSec < 31`.
+- Ensures `thingName` exists by taking it from the item if present, otherwise trying to derive it from:
+  - `camerasByLastSeenSk` by taking the substring after the first `#`, or
+  - the table PK if it starts with `Camera#`.
 
+It returns a `CameraListPage` with mapped `Camera` items.
 
-/**
- * Returns the resolver result
- * @param {import('@aws-appsync/utils').Context} ctx the context
- * @returns {*} the return value of the last AppSync function response handler
- */
-export function response(ctx) {
-  const nowMs = util.time.nowEpochMilliSeconds();
-  const argThingName = ctx.stash.thingName;
+## `getCamera` (pipeline)
 
-  const status = ctx.stash.statusItem || null;
-  const info = ctx.stash.infoItem || null;
+This is a pipeline resolver that combines a camera’s “info” item and “status” item.
 
-  // If neither exists, return null
-  if (!status && !info) return null;
+Pipeline steps:
 
-  // Merge with status having precedence over info
-  const merged = { ...(info ?? {}), ...(status ?? {}) };
-  
-  // Derive thingName from PK if needed
-  let derivedThingName = merged.thingName;
+1) Get the “info” item:
+   - DynamoDB `GetItem` for `PK = Camera#<thingName>`, `SK = info`
+   - Stores the result in `ctx.stash.infoItem`
 
-  if (!derivedThingName) {
-    const pk = merged.PK || status?.PK || info?.PK;
-    if (typeof pk === "string" && pk.startsWith("Camera#")) {
-      derivedThingName = pk.slice("Camera#".length);
-    }
-  }
+2) Get the “status” item:
+   - DynamoDB `GetItem` for `PK = Camera#<thingName>`, `SK = status`
+   - Stores the result in `ctx.stash.statusItem`
 
-  const thingName = derivedThingName ?? argThingName;
-  const online = merged.lastSeen != null ? (nowMs - merged.lastSeen) <= 30_000 : false;
-  const sntpSynchronized = merged.driftSec < 31;
+Final response behavior:
 
-  return {
-    thingName,
+- If neither item exists, returns `null`.
+- Merges the two items with status fields taking precedence over info fields.
+- Determines `thingName` from:
+  - the merged item if present, else
+  - deriving it from a PK value starting with `Camera#`, else
+  - falling back to the original argument.
+- Computes:
+  - `online` from `lastSeen` using the 30-second window (`nowMs - lastSeen <= 30_000`)
+  - `sntpSynchronized` from `driftSec < 31`
+- Defaults:
+  - `recording` to false if missing
+  - `uploading` to false if missing
 
-    // status fields
-    online,
-    recording: merged.recording ?? false,
-    lastSeen: merged.lastSeen,
-    driftSec: merged.driftSec,
-    sntpSynchronized,
+It returns a fully shaped `Camera` object (status + info fields).
 
-    sdPresent: merged.sdPresent,
-    sdSizeMB: merged.sdSizeMB,
-    sdFreeMB: merged.sdFreeMB,
+## `listCameraInfo`
 
-    // info fields
-    firmwareVersion: merged.firmwareVersion,
-    sensorModel: merged.sensorModel,
-  };
-}
-```
-This pipeline calls the functions `getCameraStatus`:
-```js
-import { util } from "@aws-appsync/utils";
+Functional behavior:
 
-export function request(ctx) {
-  const thingName = ctx.stash.thingName;
-  return {
-    operation: "GetItem",
-    key: util.dynamodb.toMapValues({
-      PK: `Camera#${thingName}`,
-      SK: "status",
-    }),
-  };
-}
+- Runs a DynamoDB `Query` against the `camera-info-by-updated-at` index.
+- Uses a fixed partition key value of `CameraInfo#ALL` (stored under attribute `cameraInfoByUpdatedAtPk`).
+- Sort order is descending (`scanIndexForward: false`) so most recently updated info appears first.
+- Pagination:
+  - Defaults `limit` to `50` when absent.
+  - Passes through `nextToken` and returns it back to the client.
 
-export function response(ctx) {
-  ctx.stash.statusItem = ctx.result ?? null;
-  return ctx.result;
-}
-```
-and `getCameraInfo`:
-```js
-import { util } from "@aws-appsync/utils";
+Mapping behavior:
 
-export function request(ctx) {
-  const thingName = ctx.stash.thingName;
-  return {
-    operation: "GetItem",
-    key: util.dynamodb.toMapValues({
-      PK: `Camera#${thingName}`,
-      SK: "info",
-    }),
-  };
-}
+- Ensures `thingName` exists by taking it from the item if present, otherwise deriving from PK if it starts with `Camera#`.
+- Returns only info-related fields (`firmwareVersion`, `sensorModel`, `updatedAt`) in `CameraInfo` items.
 
-export function response(ctx) {
-  ctx.stash.infoItem = ctx.result ?? null;
-  return ctx.result;
-}
-```
+## `listRecordings`
 
-## The `listRecordings` resolver
-```js
-import { util } from "@aws-appsync/utils";
+Functional behavior:
 
-export function request(ctx) {
-  const args = ctx.args ?? ctx.arguments ?? {};
-  const limit = args.limit ?? 50;
-  const nextToken = args.nextToken;
+- Runs a DynamoDB `Query` against the `all-recordings` index.
+- Uses a fixed partition key value of `Recs#ALL` (stored under attribute `allRecordingsPk`).
+- Sort order is descending (`scanIndexForward: false`) so newest recordings appear first.
+- Pagination:
+  - Defaults `limit` to `50` when absent.
+  - Passes through `nextToken` and returns it back to the client.
 
-  return {
-    operation: "Query",
-    index: "all-recordings",
-    query: {
-      expression: "#pk = :pk",
-      expressionNames: { "#pk": "GSI1PK" },
-      expressionValues: util.dynamodb.toMapValues({ ":pk": "Recs#ALL" }),
-    },
-    limit,
-    nextToken,
-    scanIndexForward: false, // newest first
-  };
-}
+Mapping behavior:
 
-export function response(ctx) {
-  const { items = [], nextToken = null } = ctx.result ?? {};
+- Derives `thingName` from the table PK by stripping the `Camera#` prefix.
+- Defaults `status` to `UNKNOWN` if missing.
+- Maps `targetFPS` from `targetFps`.
+- Computes `lengthSeconds` from the first available of: `lengthSeconds`, `duration`, `recordedSeconds`, `lengthSec`.
 
-  const mapped = items.map((it) => ({
-    transactionId: it.transactionId,
-    status: it.status ?? "UNKNOWN",
+It returns `RecordingsList`.
 
-    hres: it.hres,
-    vres: it.vres,
-    
-    targetFPS: it.targetFps,
-    targetBitrate: it.targetBitrate,
+## `listRecordingsByCamera`
 
-    currentFPS: it.currentFPS,
-    currentBitrate: it.currentBitrate,
+Functional behavior:
 
-    lengthSeconds: it.lengthSeconds ?? it.duration ?? it.recordedSeconds ?? it.lengthSec,
+- Requires `thingName` (throws an error if missing).
+- Runs a DynamoDB `Query` on the base table:
+  - `PK = Camera#<thingName>`
+  - `SK begins_with "Rec#"`
+- Sort order is descending (`scanIndexForward: false`).
+- Pagination:
+  - Defaults `limit` to `50` when absent.
+  - Passes through `nextToken` and returns it back to the client.
 
-    filename: it.filename,
-    filesize: it.filesize,
+Mapping behavior:
 
-    updatedAt: it.updatedAt,
+- Determines `thingName` primarily from the argument, otherwise derives from PK if it starts with `Camera#`.
+- Determines `transactionId` from the item’s `transactionId` if present, otherwise derives from the SK by stripping the `Rec#` prefix.
+- If either `thingName` or `transactionId` cannot be determined, it raises an error.
+- Field normalization supports multiple possible source attribute names, for example:
+  - `hres` from `hres` or `hRes`
+  - `vres` from `vres` or `vRes`
+  - `targetFPS` from `targetFPS`, `targetFps`, or `target_fps`
+  - `targetBitrate` from `targetBitrate`, `target_bitrate`, or `target_bitrate`
 
-    errorCode: it.errorCode,
-    errorMessage: it.errorMessage,
-    failedModule: it.failedModule,
-    errorTimestamp: it.errorTimestamp,
-  }));
+It returns `RecordingsList`.
 
-  return { items: mapped, nextToken };
-}
-```
+## `getUpload` (pipeline)
+
+This resolver returns a single upload record for a given camera and upload id.
+
+Pipeline steps:
+
+1) Get upload metadata:
+   - DynamoDB `GetItem` for `PK = Camera#<thingName>`, `SK = Up#<uploadId>`
+   - Stores the result in `ctx.stash.meta`
+
+2) Count uploaded parts:
+   - DynamoDB `Query` with `PK = Camera#<thingName>` and `SK begins_with Up#<uploadId>#Part#`
+   - Uses `select: COUNT`, so the count is the number of uploaded part rows
+   - Stores the count in `ctx.stash.partsUploaded`
+
+Final response behavior:
+
+- If there is no metadata item, returns `null`.
+- Computes:
+  - `status` defaults to `UNKNOWN`
+  - `uploaded` from `meta.partsDone` if present, otherwise from the counted parts
+  - `partsLeft = max(0, totalParts - uploaded)`
+- Returns an `Upload` object including S3 linkage fields (`s3UploadId`, `s3Key`) from the metadata item.
+
+## `listUploadsByCamera` (pipeline)
+
+This resolver returns uploads for a particular camera.
+
+Pipeline step:
+
+1) List upload meta items:
+   - DynamoDB `Query` with `PK = Camera#<thingName>` and `SK begins_with Up#`
+   - Adds a filter requiring `attribute_exists(s3UploadId)` (so only uploads with an S3 upload id are returned)
+   - Sort order is descending
+   - Stores the list result for mapping
+
+Final response behavior:
+
+- Maps each returned meta item into an `Upload` object.
+- Derives `uploadId` from:
+  - `uploadId` if present, otherwise from `SK` by stripping the `Up#` prefix.
+- Computes:
+  - `totalParts` defaults to `1`
+  - `partsUploaded` from `partsDone` if present, otherwise `0`
+  - `partsLeft = max(0, totalParts - partsUploaded)`
+
+It returns an `UploadListPage` with `items` and `nextToken`.
+
+## `createOtaUpdate`
+
+This resolver calls the `ota_admin_lambda` data source:
+
+- Validates `input` is present; otherwise throws a `BadRequest` error.
+- Invokes the lambda and passes `ctx.args.input` as the invocation payload.
+- If the lambda invocation returns an error, it raises an AppSync error using the lambda error type (or `LambdaError`).
+
+It returns the lambda result as `CreateOtaUpdatePayload`.
+
+# Outputs
+
+The AppSync CloudFormation stack exports:
+
+- `ApiId`: the AppSync API ID
+- `GraphQLUrl`: the GraphQL endpoint URL
+- `ApiKey`: only when `AuthType == API_KEY`
+- `ApiNameOut`: `${ParentStackName}-camera-db-api-${Environment}`
+- `AppSyncManagerRoleNameOut`: role name for the “AppSync manager” role created by this stack
+- `AppSyncManagerRoleArn`: ARN of the “AppSync manager” role
+
+These outputs can be taken by the root stack to expose them to other AWS services.
