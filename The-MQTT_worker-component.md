@@ -1,6 +1,10 @@
 The `MQTT_worker` component is a collection of modules meant to interface the
 camera with AWS IoT Core.
 # General component structure
+Inside the `MQTT_worker` component folder there are three subdirectories:
+* `include`: Contains the main component header.
+* `private_include`: Contains submodule headers, to be included only by internal source files.
+* `src`: Contains all source files for this component, including submodules.
 ## Submodules
 The following submodules are included in the component:
 * `command_worker`: Controls the passing of received commands from AWS IoT Core to the camera and publishes results back to AWS IoT Core.

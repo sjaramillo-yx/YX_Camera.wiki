@@ -1,6 +1,10 @@
 The `video_manager` drives the `sensor->CSI->ISP->H264->SD` pipeline to produce H.264 encoded video. 
 
 # General component structure
+Inside the `video_manager` component folder there are three subdirectories:
+* `include`: Contains the main component header.
+* `private_include`: Contains submodule headers, to be included only by internal source files.
+* `src`: Contains all source files for this component, including submodules.
 ## External dependencies
 This component uses the following external libraries:
 * [esp_h264](https://components.espressif.com/components/espressif/esp_h264)
@@ -11,11 +15,6 @@ The following submodules are included in the component:
 * `sensor_init`: Sensor utilities to initialize, configure and deinitialize the sensor (based on [espressif's `sensor_init`](https://github.com/espressif/esp-idf/tree/master/examples/peripherals/camera/common_components/sensor_init)).
 
 ## Public interface
-Inside the `video_manager` component folder there are three subdirectories:
-* `include`: Contains the main component header.
-* `private_include`: Contains submodule headers, to be included only by internal source files.
-* `src`: Contains all source files for this component, including submodules.
-
 The main header exposes only a few public functions that allow other libraries to initialize the component, start and stop recording and get information about the status of the `video_manager`:
 * `vman_init`: Initializes the component and all submodules.
 * `vman_start_recording`/`vman_stop_recording`: Control recordings.
