@@ -1,5 +1,27 @@
 Camera status and recording details are stored in a DynamoDB table. Data is denormalized for optimized access speed, meaning everything about a camera is stored as [Item Collection](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItemCollections.html).
 
+
+# CloudFormation template
+
+The DynamoDB table is deployed by the nested CloudFormation stack `aws_scripts/cloudformation/nested/dynamoDB.yaml`.
+
+- Table name: `${ParentStackName}-cam-data-${Environment}`
+- Billing mode: `PAY_PER_REQUEST`
+- Primary keys:
+  - `PK` (partition key, string)
+  - `SK` (sort key, string)
+
+This stack also creates an IAM role for IoT Rules:
+
+- Role name: `${ParentStackName}-IoT-rules-role-${Environment}`
+- Allowed DynamoDB actions: `PutItem`, `UpdateItem`, `GetItem` (on the table and its indexes)
+
+The stack exports:
+
+- `TableName`
+- `TableArn`
+- `IoTRuleRoleArn`
+
 # Camera boot information
 When a camera boots and connects to AWS, a "hello" message is published to the `yx/cameras/hello` MQTT topic, containing information about the camera firmware, SD card capacity and sensor capabilities (amongst other details), which in turn is parsed by IoT rules and inserted into the corresponding DynamoDB table.
 
@@ -173,10 +195,16 @@ WHERE
 The lambda code is inside the [UpdateOngoingRecording directory](../../blob/master/aws_scripts/cloudformation/nested/lambda/UpdateOngoingRecording/src/lambda_function.py)
 
 ## GSIs
-To ensure great performance when querying the database, two [GSIs](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html) have been defined: [`all-recordings`](#all-recordings) and [`ongoing-recordings`](#ongoing-recordings), allowing for easier front-end queries and reduced read costs.
+To ensure great performance when querying the database, four [GSIs](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html) are defined in the DynamoDB template:
+
 ### `all-recordings`
-This GSI uses the `allRecordingsPk` field of recording items as the partition key and `allRecordingsSk` for the sorting key. Currently all attributes are projected into this GSI, so no further queries are needed to get recording details. All recordings populate this fields so they are always listed.
+This GSI uses `allRecordingsPk` as the partition key and `allRecordingsSk` as the sort key. It projects all attributes from the base table, so no further queries are needed to get recording details. All recordings populate these fields so they are always listed.
+
 ### `ongoing-recordings`
-This GSI is a [sparse index](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-indexes-general-sparse-indexes.html) so only ongoing recordings will have it defined. It uses `ongoingRecordingsPk` as the partition key and `ongoingRecordingsSk` as the sorting key and currently projects all attributes from the base table.
+This GSI is a [sparse index](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-indexes-general-sparse-indexes.html) so only ongoing recordings will have it defined. It uses `ongoingRecordingsPk` as the partition key and `ongoingRecordingsSk` as the sort key and projects all attributes from the base table.
+
 ### `cameras-by-last-seen`
-This GSI uses the `camerasByLastSeenPk` field as the partition key and `camerasByLastSeenSk` for the sorting key. It sorts the cameras by the last time they published a message, allowing the AppSync API to order them by "last seen".
+This GSI uses `camerasByLastSeenPk` as the partition key and `camerasByLastSeenSk` for the sort key. It sorts the cameras by the last time they published a message, allowing APIs to order them by "last seen".
+
+### `camera-info-by-updated-at`
+This GSI uses `cameraInfoByUpdatedAtPk` as the partition key and `cameraInfoByUpdatedAtSk` for the sort key. It is intended to list camera "info" items ordered by their update time (the writer must populate these attributes on the items that should appear in this index).
