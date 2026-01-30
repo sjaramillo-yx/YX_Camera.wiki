@@ -1,6 +1,9 @@
 The `NVS_manager` offers a simplified API to interface with the Non-Volatile
 Storage in the ESP32-P4 chip.
 # General component structure
+Inside the `NVS_manager` component folder there are two subdirectories:
+* `include`: Contains the main component header.
+* `src`: Contains all source files for this component, including submodules.
 ## Public interface
 The main header exposes only a few public functions that allow other libraries to 
 initialize the component, save and retrieve certitficates and OTA update
